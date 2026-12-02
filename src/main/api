@@ -1,0 +1,106 @@
+USE iot_measure;
+
+-- Xóa bảng cũ (con trước, cha sau)
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `blynk_pin`;
+DROP TABLE IF EXISTS `sensor_logs`;
+DROP TABLE IF EXISTS `blynk`;
+DROP TABLE IF EXISTS `device_mcu`;
+DROP TABLE IF EXISTS `users`;
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- ==========================================
+-- 1. USERS
+-- ==========================================
+CREATE TABLE `users` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `password_hash` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `full_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `avatar_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `role` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'user',
+  `token_tele` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `id_chat_tele` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `username` (`username`),
+  UNIQUE KEY `email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ==========================================
+-- 2. DEVICE_MCU
+-- ==========================================
+CREATE TABLE `device_mcu` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `mac_address` varchar(17) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` bigint NOT NULL,
+  `device_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `location` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'UNKNOWN',
+  `last_seen` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mac_address` (`mac_address`),
+  KEY `fk_device_user` (`user_id`),
+  CONSTRAINT `fk_device_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ==========================================
+-- 3. SENSOR_LOGS (nhiệt độ, độ ẩm, độ ẩm đất, mưa)
+-- ==========================================
+CREATE TABLE `sensor_logs` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `mcu_id` bigint NOT NULL,
+  `temperature` decimal(6,2) DEFAULT NULL,
+  `humidity` decimal(6,2) DEFAULT NULL,
+  `soil_moisture` decimal(6,2) DEFAULT NULL,      -- độ ẩm đất (%)
+  `rain` tinyint DEFAULT NULL,                    -- 0 = khô, 1 = có mưa
+  `recorded_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `fk_sensor_device` (`mcu_id`),
+  KEY `idx_mcu_time` (`mcu_id`, `recorded_at`),
+  CONSTRAINT `fk_sensor_device` FOREIGN KEY (`mcu_id`) REFERENCES `device_mcu` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ==========================================
+-- 4. BLYNK (thuộc về user)
+-- ==========================================
+CREATE TABLE `blynk` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `user_id` bigint NOT NULL,
+  `name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `blynk_token` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `vpin_temperature` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'V0',
+  `vpin_humidity` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'V1',
+  `vpin_soil_moisture` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'V2',
+  `vpin_rain` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'V3',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_blynk_token` (`blynk_token`),
+  KEY `fk_blynk_user` (`user_id`),
+  CONSTRAINT `fk_blynk_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ==========================================
+-- 5. BLYNK_PIN (sensor: TEMPERATURE, HUMIDITY, SOIL_MOISTURE, RAIN)
+-- ==========================================
+CREATE TABLE `blynk_pin` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `blynk_id` bigint NOT NULL,
+  `vpin` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sensor` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `label` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_blynk_vpin` (`blynk_id`, `vpin`),
+  CONSTRAINT `fk_pin_blynk` FOREIGN KEY (`blynk_id`) REFERENCES `blynk` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

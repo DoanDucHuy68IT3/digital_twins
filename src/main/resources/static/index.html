@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediSense - Smart Garden Dashboard</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h2>MediSensor AI</h2>
+        </div>
+        <ul class="nav-links">
+            <li class="active" onclick="switchTab('dashboard', this)">
+                📊 Đồ thị & Tổng quan
+            </li>
+            <li onclick="switchTab('digital-twin', this)">
+                🌱 Digital Twin 3D
+            </li>
+            <li onclick="switchTab('locations', this)">
+                📍 Phân bố vị trí
+            </li>
+            <li onclick="switchTab('map', this)">
+                🗺️ Bản đồ thiết bị
+            </li>
+            <li onclick="switchTab('devices', this)">
+                ⚙️ Quản lý thiết bị
+            </li>
+            <li onclick="switchTab('history', this)">
+                📁 Lịch sử & Xuất CSV
+            </li>
+            <li onclick="switchTab('alerts', this)">
+                ⚠️ Cảnh báo ngưỡng
+            </li>
+            <li onclick="switchTab('account', this)">
+                👤 Quản lý tài khoản
+            </li>
+        </ul>
+
+        <div class="device-filter">
+            <label for="filter-mode">Xem theo</label>
+            <select id="filter-mode" onchange="onFilterModeChange(this.value)">
+                <option value="id" selected>ID thiết bị</option>
+                <option value="all">Tất cả thiết bị</option>
+                <option value="name">Tên thiết bị</option>
+                <option value="location">Vị trí</option>
+            </select>
+            <div id="filter-value-wrap" style="display: none;">
+                <select id="filter-value" onchange="onFilterValueChange(this.value)" aria-label="Giá trị cần xem"></select>
+            </div>
+        </div>
+
+        <!-- NGƯỜI DÙNG + ĐĂNG XUẤT -->
+        <div class="user-box">
+            <span id="user-name" class="user-name"></span>
+            <button type="button" class="btn-logout" onclick="logout()">⎋ Đăng xuất</button>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <!-- TRANG 1: TỔNG QUAN & ĐỒ THỊ -->
+        <section id="dashboard" class="page-section active">
+            <div class="header">
+                <h1>Tổng quan Thông số</h1>
+                <p>Giám sát thông số môi trường vườn rau theo thời gian thực</p>
+                <p id="view-label" class="view-label">Đang tải...</p>
+            </div>
+
+            <div class="dashboard-cards">
+                <div class="card temp">
+                    <h3>Nhiệt độ</h3>
+                    <div class="value" id="val-temp">-- °C</div>
+                </div>
+                <div class="card hum">
+                    <h3>Độ ẩm không khí</h3>
+                    <div class="value" id="val-hum">-- %</div>
+                </div>
+                <div class="card press">
+                    <h3>Độ ẩm đất</h3>
+                    <div class="value" id="val-soil">-- %</div>
+                </div>
+                <div class="card light">
+                    <h3>Trạng thái mưa</h3>
+                    <div class="value" id="val-rain">--</div>
+                </div>
+            </div>
+
+            <p id="cards-note" class="cards-note"></p>
+
+            <div class="charts-container">
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Nhiệt độ & Độ ẩm không khí</h4></div>
+                    <div class="chart-content"><canvas id="tempHumChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Độ ẩm đất & Trạng thái mưa</h4></div>
+                    <div class="chart-content"><canvas id="soilRainChart"></canvas></div>
+                </div>
+                <div class="chart-box full-width">
+                    <div class="chart-header"><h4>Phân bố lượng dữ liệu nhận được (Theo giờ)</h4></div>
+                    <div class="chart-content" style="height: 280px;"><canvas id="timeDistChart"></canvas></div>
+                </div>
+
+                <div class="section-title full-width">
+                    <h2>Phân bố giá trị</h2>
+                    <p>Số bản ghi rơi vào từng khoảng giá trị của mỗi thông số</p>
+                </div>
+
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Phân bố Nhiệt độ (°C)</h4></div>
+                    <div class="chart-content" style="height: 280px;"><canvas id="distTempChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Phân bố Độ ẩm không khí (%)</h4></div>
+                    <div class="chart-content" style="height: 280px;"><canvas id="distHumChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Phân bố Độ ẩm đất (%)</h4></div>
+                    <div class="chart-content" style="height: 280px;"><canvas id="distSoilChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Tỷ lệ Khô / Có mưa</h4></div>
+                    <div class="chart-content" style="height: 280px;"><canvas id="distRainChart"></canvas></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TRANG DIGITAL TWIN 3D -->
+        <section id="digital-twin" class="page-section">
+            <div class="header" style="margin-bottom: 16px;">
+                <h1>Mô hình Digital Twin 3D</h1>
+                <p>Giám sát và điều khiển vườn rau trực quan trong không gian 3 chiều</p>
+            </div>
+            
+            <div style="width: 100%; height: calc(100vh - 120px); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid #ddd;">
+                <iframe src="digital-twin/index.html" width="100%" height="100%" frameborder="0" style="display: block;"></iframe>
+            </div>
+        </section>
+
+        <!-- TRANG 2: PHÂN BỐ VỊ TRÍ -->
+        <section id="locations" class="page-section">
+            <div class="header">
+                <h1>Phân bố vị trí</h1>
+                <p>So sánh dữ liệu giữa các vị trí đặt thiết bị</p>
+            </div>
+            <div class="charts-container">
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Tỷ lệ bản ghi theo vị trí</h4></div>
+                    <div class="chart-content"><canvas id="locShareChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Số thiết bị theo vị trí</h4></div>
+                    <div class="chart-content"><canvas id="locDevicesChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Nhiệt độ & Độ ẩm trung bình theo vị trí</h4></div>
+                    <div class="chart-content"><canvas id="locTempHumChart"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <div class="chart-header"><h4>Độ ẩm đất TB & Tần suất mưa theo vị trí</h4></div>
+                    <div class="chart-content"><canvas id="locSoilRainChart"></canvas></div>
+                </div>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Vị trí</th>
+                            <th>Số thiết bị</th>
+                            <th>Thiết bị</th>
+                            <th>Số bản ghi</th>
+                            <th>Nhiệt độ TB (°C)</th>
+                            <th>Độ ẩm TB (%)</th>
+                            <th>Độ ẩm đất TB (%)</th>
+                            <th>Số lần mưa</th>
+                        </tr>
+                    </thead>
+                    <tbody id="location-table-body">
+                        <tr><td colspan="8" style="text-align: center;">Đang tải dữ liệu...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TRANG 3: BẢN ĐỒ THIẾT BỊ -->
+        <section id="map" class="page-section">
+            <div class="header">
+                <h1>Bản đồ thiết bị</h1>
+                <p>Chọn một thiết bị để xem vị trí đặt trên Google Maps</p>
+            </div>
+            <div class="map-layout">
+                <div class="map-list" id="map-device-list">
+                    <p class="map-empty">Đang tải thiết bị...</p>
+                </div>
+                <div class="chart-box map-box">
+                    <div class="chart-header map-header">
+                        <div>
+                            <h4 id="map-title">Chưa chọn thiết bị</h4>
+                            <p id="map-address" class="map-address"></p>
+                        </div>
+                        <a id="map-open-link" class="btn-csv map-open" href="#" target="_blank" rel="noopener" style="display: none;">Mở trong Google Maps</a>
+                    </div>
+                    <div class="map-frame-wrap">
+                        <iframe id="map-frame" title="Vị trí thiết bị trên Google Maps" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+                        <div id="map-empty" class="map-no-location" style="display: none;">
+                            Thiết bị này chưa có vị trí. Hãy cập nhật vị trí cho thiết bị.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TRANG 4: QUẢN LÝ THIẾT BỊ -->
+        <section id="devices" class="page-section">
+            <div class="header" style="display: flex; justify-content: space-between; align-items: center; gap: 16px;">
+                <div>
+                    <h1>Quản lý thiết bị</h1>
+                    <p id="device-count">Thêm, sửa, xóa thiết bị ESP32</p>
+                </div>
+                <button type="button" class="btn-primary" onclick="openDeviceForm()">＋ Thêm thiết bị</button>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Tên thiết bị</th>
+                            <th>Địa chỉ MAC</th>
+                            <th>Vị trí</th>
+                            <th>Trạng thái</th>
+                            <th>Dữ liệu gần nhất</th>
+                            <th>Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="device-table-body">
+                        <tr><td colspan="7" style="text-align: center;">Đang tải thiết bị...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TRANG 5: LỊCH SỬ & CSV -->
+        <section id="history" class="page-section">
+            <div class="header" style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h1>Lịch sử bản ghi</h1>
+                    <p>Dữ liệu chi tiết từ thiết bị</p>
+                </div>
+                <button class="btn-csv" onclick="exportToCSV()">📥 Xuất file CSV</button>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>MCU ID</th>
+                            <th>Tên thiết bị</th>
+                            <th>Vị trí</th>
+                            <th>Nhiệt độ (°C)</th>
+                            <th>Độ ẩm (%)</th>
+                            <th>Độ ẩm đất (%)</th>
+                            <th>Mưa</th>
+                            <th>Thời gian</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body">
+                        <tr><td colspan="9" style="text-align: center;">Đang tải dữ liệu...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TRANG 6: CẢNH BÁO NGƯỠNG -->
+        <section id="alerts" class="page-section">
+            <div class="header">
+                <h1>Cảnh báo vượt ngưỡng</h1>
+                <p>Thiết lập ngưỡng an toàn và theo dõi lịch sử cảnh báo</p>
+            </div>
+
+            <!-- Cài đặt ngưỡng -->
+            <div class="section-title full-width">
+                <h2>Cài đặt ngưỡng cảnh báo</h2>
+            </div>
+            <div class="dashboard-cards" style="margin-bottom: 24px;">
+                <div class="card temp">
+                    <h3>Nhiệt độ tối đa (°C)</h3>
+                    <input type="number" id="threshold-temp" class="threshold-input" value="35" onchange="saveThresholds()">
+                </div>
+                <div class="card hum">
+                    <h3>Độ ẩm tối đa (%)</h3>
+                    <input type="number" id="threshold-hum" class="threshold-input" value="85" onchange="saveThresholds()">
+                </div>
+                <div class="card press">
+                    <h3>Độ ẩm đất tối đa (%)</h3>
+                    <input type="number" id="threshold-soil" class="threshold-input" value="80" min="0" max="100" onchange="saveThresholds()">
+                </div>
+                <div class="card light">
+                    <h3>Cảnh báo khi mưa</h3>
+                    <select id="threshold-rain" class="threshold-input" onchange="saveThresholds()">
+                        <option value="1" selected>Bật (Cảnh báo khi rain = 1)</option>
+                        <option value="0">Tắt</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- BIỂU ĐỒ THỐNG KÊ CẢNH BÁO -->
+            <div class="chart-box full-width" style="margin-bottom: 24px;">
+                <div class="chart-header">
+                    <h4>Thống kê số lần vượt ngưỡng</h4>
+                </div>
+                <div class="chart-content" style="height: 300px;">
+                    <canvas id="alertStatsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Bảng lịch sử cảnh báo -->
+            <div class="table-container">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h2 style="font-size: 1.1rem; margin: 0;">Lịch sử cảnh báo</h2>
+                    <button class="btn-sm danger" onclick="clearAlerts()">🗑 Xóa lịch sử</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Thiết bị</th>
+                            <th>Thông số</th>
+                            <th>Giá trị thực tế</th>
+                            <th>Ngưỡng</th>
+                            <th>Mức độ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="alert-table-body">
+                        <tr><td colspan="6" style="text-align: center;">Chưa có dữ liệu cảnh báo...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- TRANG 7: QUẢN LÝ TÀI KHOẢN -->
+        <section id="account" class="page-section">
+            <div class="header">
+                <h1>Quản lý tài khoản</h1>
+                <p>Cập nhật thông tin cá nhân, cấu hình Blynk Token và bảo mật</p>
+            </div>
+
+            <div class="charts-container" style="display: block; max-width: 600px; margin: 0 auto;">
+
+                <!-- CẤU HÌNH BLYNK TOKEN -->
+                <div class="chart-box" style="padding: 24px; margin-bottom: 24px;">
+                    <div class="chart-header" style="margin-bottom: 20px;">
+                        <h4>Cấu hình Blynk IoT Token</h4>
+                    </div>
+                    <form id="blynk-token-form" onsubmit="saveBlynkToken(event)">
+                        <div style="margin-bottom: 16px;">
+                            <label for="blynk-token-input" style="display: block; margin-bottom: 8px; font-weight: 500;">Blynk Auth Token</label>
+                            <input type="text" id="blynk-token-input" class="threshold-input" placeholder="Ví dụ: MtCxcgn4aznROdx7iAKTvOU393GkVhJA" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;" autocomplete="off" required>
+                            <small style="color: #666; display: block; margin-top: 6px;">Token này dùng để kết nối và gọi API ping dữ liệu lên các chân Virtual Pin (V0, V1, V2, V3).</small>
+                        </div>
+                        <button type="submit" class="btn-primary" style="padding: 10px 20px;">Lưu Token</button>
+                    </form>
+                </div>
+
+                <!-- CÁC CHÂN VIRTUAL PIN -->
+                <div class="chart-box" id="blynk-pins-box" style="padding: 24px; margin-bottom: 24px; display: none;">
+                    <div class="chart-header" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <h4>Chân Virtual Pin</h4>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            <select id="pin-view-mode" onchange="renderPins()" aria-label="Kiểu hiển thị">
+                                <option value="table">Dạng bảng</option>
+                                <option value="cards">Dạng thẻ</option>
+                            </select>
+                            <button type="button" class="btn-primary" onclick="openPinForm()">＋ Thêm chân</button>
+                        </div>
+                    </div>
+
+                    <div id="pin-view-table" class="table-container" style="padding: 0;">
+                        <table>
+                            <thead>
+                                <tr><th>Chân</th><th>Cảm biến</th><th>Nhãn</th><th>Trạng thái</th><th>Thao tác</th></tr>
+                            </thead>
+                            <tbody id="pin-table-body">
+                                <tr><td colspan="5" style="text-align: center;">Chưa có chân nào</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div id="pin-view-cards" class="pin-cards" style="display: none;"></div>
+                </div>
+
+                <!-- THÔNG TIN CÁ NHÂN -->
+                <div class="chart-box" style="padding: 24px;">
+                    <div class="chart-header" style="margin-bottom: 20px;">
+                        <h4>Thông tin cá nhân</h4>
+                    </div>
+                    <form id="account-form" onsubmit="updateAccountInfo(event)">
+                        <div style="margin-bottom: 16px;">
+                            <label for="acc-username" style="display: block; margin-bottom: 8px; font-weight: 500;">Tên hiển thị</label>
+                            <input type="text" id="acc-username" class="threshold-input" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;" required>
+                        </div>
+                        <div style="margin-bottom: 16px;">
+                            <label for="acc-email" style="display: block; margin-bottom: 8px; font-weight: 500;">Email liên kết</label>
+                            <input type="email" id="acc-email" class="threshold-input" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;" required>
+                        </div>
+                        <button type="submit" class="btn-primary" style="padding: 10px 20px;">Lưu thay đổi</button>
+                    </form>
+                </div>
+
+                <!-- ĐỔI MẬT KHẨU -->
+                <div class="chart-box" style="padding: 24px; margin-top: 24px;">
+                    <div class="chart-header" style="margin-bottom: 20px;">
+                        <h4>Đổi mật khẩu</h4>
+                    </div>
+                    <form id="password-form" onsubmit="updatePassword(event)">
+                        <div style="margin-bottom: 16px;">
+                            <label for="old-pass" style="display: block; margin-bottom: 8px; font-weight: 500;">Mật khẩu hiện tại</label>
+                            <input type="password" id="old-pass" class="threshold-input" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;" required>
+                        </div>
+                        <div style="margin-bottom: 16px;">
+                            <label for="new-pass" style="display: block; margin-bottom: 8px; font-weight: 500;">Mật khẩu mới</label>
+                            <input type="password" id="new-pass" class="threshold-input" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;" required>
+                        </div>
+                        <div style="margin-bottom: 16px;">
+                            <label for="confirm-pass" style="display: block; margin-bottom: 8px; font-weight: 500;">Xác nhận mật khẩu mới</label>
+                            <input type="password" id="confirm-pass" class="threshold-input" style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px;" required>
+                        </div>
+                        <button type="submit" class="btn-primary" style="padding: 10px 20px;">Cập nhật mật khẩu</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- HỘP THOẠI THÊM / SỬA THIẾT BỊ -->
+    <dialog id="device-dialog" class="modal">
+        <form id="device-form" onsubmit="submitDeviceForm(event)" novalidate>
+            <h3 id="device-dialog-title">Thêm thiết bị</h3>
+            <label for="dev-mac">Địa chỉ MAC</label>
+            <input id="dev-mac" type="text" placeholder="24:6F:28:AA:BB:01" autocomplete="off" spellcheck="false">
+            <small id="dev-mac-hint">6 cặp ký tự hex, ngăn cách bằng dấu hai chấm.</small>
+            <label for="dev-name">Tên thiết bị</label>
+            <input id="dev-name" type="text" placeholder="Vườn rau khu A" autocomplete="off" required>
+            <label for="dev-location">Vị trí</label>
+            <input id="dev-location" type="text" placeholder="Địa chỉ hoặc tọa độ, ví dụ 21.3227,105.4019" autocomplete="off" oninput="updateLocPreview()">
+            <small>Dùng cho bản đồ Google Maps. <a id="dev-loc-preview" href="#" target="_blank" rel="noopener" style="display: none;">Xem thử trên Google Maps</a></small>
+            <p id="dev-form-error" class="form-error" role="alert"></p>
+            <div class="modal-actions">
+                <button type="button" class="btn-secondary" onclick="closeDeviceForm()">Hủy</button>
+                <button type="submit" id="dev-save-btn" class="btn-primary">Lưu</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- HỘP THOẠI XÁC NHẬN XÓA -->
+    <dialog id="confirm-dialog" class="modal modal-sm">
+        <h3>Xóa thiết bị?</h3>
+        <p id="confirm-message"></p>
+        <p id="confirm-error" class="form-error" role="alert"></p>
+        <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="document.getElementById('confirm-dialog').close()">Hủy</button>
+            <button type="button" id="confirm-delete-btn" class="btn-danger" onclick="confirmDeleteDevice()">Xóa</button>
+        </div>
+    </dialog>
+
+    <!-- HỘP THOẠI THÊM / SỬA CHÂN -->
+    <dialog id="pin-dialog" class="modal">
+        <form id="pin-form" onsubmit="submitPinForm(event)" novalidate>
+            <h3 id="pin-dialog-title">Thêm chân</h3>
+
+            <label for="pin-vpin">Chân ảo</label>
+            <input id="pin-vpin" type="text" placeholder="V0" autocomplete="off" spellcheck="false">
+            <small>Dạng V0, V1, V2... khớp với Datastream trên Blynk.</small>
+
+            <label for="pin-sensor">Cảm biến</label>
+            <select id="pin-sensor">
+                <option value="TEMPERATURE">🌡️ Nhiệt độ (°C)</option>
+                <option value="HUMIDITY">💧 Độ ẩm không khí (%)</option>
+                <option value="SOIL_MOISTURE">🌱 Độ ẩm đất (%)</option>
+                <option value="RAIN">🌧️ Trạng thái mưa (0/1)</option>
+            </select>
+
+            <label for="pin-label">Nhãn</label>
+            <input id="pin-label" type="text" placeholder="Ví dụ: Nhiệt độ vườn" autocomplete="off">
+
+            <label style="display: flex; align-items: center; gap: 8px; margin-top: 12px;">
+                <input id="pin-active" type="checkbox" checked> Đang bật
+            </label>
+
+            <p id="pin-form-error" class="form-error" role="alert"></p>
+            <div class="modal-actions">
+                <button type="button" class="btn-secondary" onclick="closePinForm()">Hủy</button>
+                <button type="submit" id="pin-save-btn" class="btn-primary">Lưu</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script src="js/app.js"></script>
+</body>
+</html>
